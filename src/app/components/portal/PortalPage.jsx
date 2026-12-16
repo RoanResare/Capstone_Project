@@ -30,7 +30,7 @@ import { useApp } from "../../context/AppContext.jsx";
 import { useToast } from "../../context/ToastContext.jsx";
 import { isValidEmail, ILLEGITIMATE_EMAIL_ERROR } from "../../utils/emailValidation.js";
 import { getActiveAppointmentCountForSlot, getBlockCapacity } from "../../../../shared/bookingServices.mjs";
-import { appointmentDateKey, groupPendingAppointments } from "../../utils/appointmentPresentation.js";
+import { appointmentDateKey, formatAppointmentNotificationSummary, groupPendingAppointments } from "../../utils/appointmentPresentation.js";
 import {
   canApproveAppointment,
   canChangeAppointmentStatus,
@@ -440,12 +440,7 @@ function buildChangedPortalUserPayload(form, originalForm) {
 
 function describeNotification(notification) {
   if (notification.targetType === "appointment") {
-    const schedule = [notification.appointmentDate, notification.appointmentTime]
-      .filter(Boolean)
-      .join(" ");
-    const service = notification.serviceName || "Appointment";
-    const petName = notification.petName || notification.subjectName || "Pet";
-    return `${petName} | ${service}${schedule ? ` | ${schedule}` : ""}`;
+    return formatAppointmentNotificationSummary(notification);
   }
 
   const subject = notification.subjectName || notification.actorName || "Account";
@@ -842,6 +837,12 @@ function NotificationContextPanel({ notification, relatedAppointment, openAppoin
 
         <div className="rounded-[24px] bg-[#F6FAFA] px-4 py-4 text-sm text-[#4E686E]">
           <p className="font-semibold text-[#20343B]">{describeNotification(notification)}</p>
+          {relatedAppointment && <ul className="mt-3 space-y-3" aria-label="Requested appointment services">
+            {getAppointmentServiceGroups(relatedAppointment).map((group) => <li key={group.id}>
+              <p className="font-semibold text-[#365057]">{group.label}</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">{[...new Set(group.details)].map((detail) => <li key={detail}>{detail}</li>)}</ul>
+            </li>)}
+          </ul>}
           {notification.email && <p className="mt-2">Email: {notification.email}</p>}
           {notification.phone && <p className="mt-1">Phone: {notification.phone}</p>}
           <p className="mt-2 text-xs text-[#7A9297]">{formatDateTime(notification.createdAt)}</p>
@@ -857,8 +858,11 @@ function NotificationContextPanel({ notification, relatedAppointment, openAppoin
           </button>
         ) : (
           <div className="rounded-[22px] bg-[#FFF4DF] px-4 py-2.5 text-sm text-[#A56A0F]">
-            This notification is account-related, so its full detail is shown here without a
-            linked appointment record.
+            {notification.relatedAppointmentId
+              ? notification.relatedRecordDeleted === "pet"
+                ? "The pet profile was deleted by its owner. The pending or approved appointment was removed and its time slot released."
+                : "This related appointment is no longer available and may have been removed or cancelled."
+              : "This notification is not linked to an appointment record."}
           </div>
         )}
       </div>

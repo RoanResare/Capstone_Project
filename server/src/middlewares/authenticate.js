@@ -5,6 +5,7 @@ const { getUserByAuthId, getUserByUid, toPublicUser } = require("../services/use
 const { FRAUD_STATUSES, USER_STATUSES } = require("../constants/auth");
 const { ApiError } = require("../utils/ApiError");
 const { isSupabaseAccessToken, verifySupabaseAccessToken } = require("../services/supabaseAuth.service");
+const { TRUSTED_DEVICE_TTL_MS } = require("../services/trustedDevice.service");
 
 function tryVerifyServerAccessToken(token) {
   if (!env.auth.jwtSecret) {
@@ -45,6 +46,18 @@ async function attachAuthenticatedUser(req, token, claims, provider) {
 
   if (user.accountStatus !== USER_STATUSES.ACTIVE) {
     throw new ApiError(403, `This account is ${user.accountStatus}.`);
+  }
+
+  // Portal sessions are never allowed to outlive the two-week trusted-device
+  // window. A refreshed Supabase access token must not extend the original
+  // password + OTP verification indefinitely.
+  if (["admin", "staff"].includes(user.role)) {
+    const authenticatedAt = Number(claims.auth_time || claims.iat || 0) * 1000;
+    if (!authenticatedAt || Date.now() - authenticatedAt >= TRUSTED_DEVICE_TTL_MS) {
+      throw new ApiError(401, "Your trusted device expired. Please sign in again and verify a new code.", {
+        code: "TRUSTED_DEVICE_EXPIRED",
+      });
+    }
   }
 
   if ([FRAUD_STATUSES.SUSPENDED, FRAUD_STATUSES.BANNED].includes(user.fraudStatus)) {

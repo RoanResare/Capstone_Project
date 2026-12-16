@@ -386,15 +386,18 @@ async function saveAppointment(req, res) {
       const notificationId = `appointment-${id}-created`;
       const customerName = user.fullName || user.name || savedAppointment.ownerName || savedAppointment.customerName || "A customer";
       const serviceName = savedAppointment.service || savedAppointment.serviceIds?.join(", ") || savedAppointment.serviceId || "an appointment";
+      const appointmentDate = savedAppointment.scheduleDate || "a date to be confirmed";
+      const appointmentTime = savedAppointment.scheduleTime || "a time to be confirmed";
       transaction.set(db.collection("notifications").doc(notificationId), {
         id: notificationId,
         title: "New appointment booking",
-        message: `${customerName} booked ${serviceName} for ${savedAppointment.scheduleDate || "a date to be confirmed"} at ${savedAppointment.scheduleTime || "a time to be confirmed"}.`,
+        message: `${customerName} submitted an appointment for ${savedAppointment.petName || "a pet"} on ${appointmentDate} at ${appointmentTime}.`,
         targetRoles: ["admin", "staff"],
         targetType: "appointment",
         targetId: id,
         relatedAppointmentId: id,
         actorName: customerName,
+        actorId: user.uid,
         actorRole: "customer",
         actionLabel: "Booked appointment",
         subjectName: customerName,
@@ -411,13 +414,14 @@ async function saveAppointment(req, res) {
       transaction.set(db.collection("notifications").doc(customerNotificationId), {
         id: customerNotificationId,
         title: "Appointment submitted",
-        message: `Your appointment for ${serviceName} on ${savedAppointment.scheduleDate || "a date to be confirmed"} at ${savedAppointment.scheduleTime || "a time to be confirmed"} was submitted successfully.`,
+        message: `Your appointment request for ${savedAppointment.petName || "your pet"} on ${appointmentDate} at ${appointmentTime} was submitted successfully.`,
         targetRoles: ["customer"],
         targetUserId: user.uid,
         targetType: "appointment",
         targetId: id,
         relatedAppointmentId: id,
         actorName: customerName,
+        actorId: user.uid,
         actorRole: "customer",
         actionLabel: "Submitted appointment",
         serviceName,

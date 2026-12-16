@@ -29,6 +29,22 @@ export function appointmentDateKey(appointment) {
   return `${value("year")}-${value("month")}-${value("day")}`;
 }
 
+export function formatAppointmentNotificationSummary(notification = {}) {
+  const petName = notification.petName || notification.subjectName || "Pet";
+  const rawDate = typeof notification.appointmentDate === "string" ? notification.appointmentDate : "";
+  const parsedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? new Date(`${rawDate}T12:00:00`) : new Date(rawDate);
+  const date = Number.isFinite(parsedDate.getTime())
+    ? new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila" }).format(parsedDate)
+    : "Date unavailable";
+  const rawTime = typeof notification.appointmentTime === "string" ? notification.appointmentTime : "";
+  const match = /^(\d{1,2}):(\d{2})$/.exec(rawTime);
+  const hour = match ? Number(match[1]) : NaN;
+  const time = match && hour >= 0 && hour <= 23
+    ? `${String(hour % 12 || 12).padStart(2, "0")}:${match[2]} ${hour >= 12 ? "PM" : "AM"}`
+    : rawTime || "Time unavailable";
+  return `${petName} | ${date} at ${time}`;
+}
+
 export function appointmentStart(appointment) {
   const date = appointmentDateKey(appointment);
   if (!date) return "";

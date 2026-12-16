@@ -7,6 +7,8 @@ import { useToast } from "../../context/ToastContext.jsx";
 import { useNotificationSound } from "../../utils/notificationSound.js";
 import { BrandMark } from "../BrandMark.jsx";
 import { resolveHomePath } from "../../utils/roleUtils.js";
+import { serviceCatalog } from "../../data/systemData.js";
+import { formatAppointmentNotificationSummary } from "../../utils/appointmentPresentation.js";
 
 const iconMap = {
   pricelists: PawPrint,
@@ -48,17 +50,25 @@ function notificationTone(level = "info") {
 
 function describeNotificationSubject(notification) {
   if (notification.targetType === "appointment") {
-    const schedule = [notification.appointmentDate, notification.appointmentTime]
-      .filter(Boolean)
-      .join(" ");
-    const service = notification.serviceName || "Appointment";
-    const petName = notification.petName || notification.subjectName || "Pet";
-    return `${petName} | ${service}${schedule ? ` | ${schedule}` : ""}`;
+    return formatAppointmentNotificationSummary(notification);
   }
 
   const subjectRole = notification.subjectRole || "Account";
   const subjectName = notification.subjectName || notification.actorName;
   return `${subjectName} | ${subjectRole}`;
+}
+
+function notificationServiceGroups(appointment) {
+  const ids = [...new Set(Array.isArray(appointment?.serviceIds) && appointment.serviceIds.length
+    ? appointment.serviceIds : appointment?.serviceId ? [appointment.serviceId] : [])];
+  return ids.map((id) => {
+    const label = serviceCatalog.find((service) => service.id === id)?.name || id;
+    let items = (Array.isArray(appointment.clinicalSelections) ? appointment.clinicalSelections : []).filter((entry) => entry.category === id).map((entry) => entry.name).filter(Boolean);
+    if (id === "pet-grooming") items = (Array.isArray(appointment.grooming?.services) ? appointment.grooming.services : []).map((entry) => entry.name || entry.id).filter(Boolean);
+    if (id === "deworming" && appointment.deworming?.weightBracket) items = [appointment.deworming.weightBracket];
+    if (id === "vaccination" && appointment.vaccinationFee?.name) items.push(appointment.vaccinationFee.name);
+    return { id, label, items: [...new Set(items.length ? items : [label])] };
+  });
 }
 
 function PortalNavLink({ module }) {
@@ -90,6 +100,8 @@ function NotificationPanel({
   onClose,
 }) {
   const navigate = useNavigate();
+  const toast = useToast();
+  const { state } = useApp();
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState(null);
 
@@ -103,6 +115,10 @@ function NotificationPanel({
   };
 
   const followNotification = (notification) => {
+    if (notification.relatedAppointmentId && !state.appointments.some((appointment) => appointment.id === notification.relatedAppointmentId)) {
+      toast.info("This appointment is no longer available. The pet profile was deleted, so its pending or approved appointment was removed and the time slot released.");
+      return;
+    }
     if (notification.targetType === "portal-account" && currentUser.role !== "admin") {
       navigate(`/portal/appointments?notification=${notification.id}`);
       onClose();
@@ -207,7 +223,14 @@ function NotificationPanel({
             <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#607277]">{selected.message}</p>
             <p className="mt-4 text-xs text-[#7A9297]">{formatDateTime(selected.createdAt)}</p>
             <p className="mt-2 text-sm text-[#4E686E]">{describeNotificationSubject(selected)}</p>
-            {selected.relatedAppointmentId && <button type="button" onClick={() => followNotification(selected)} className="mt-5 rounded-xl bg-[#173E44] px-4 py-2.5 text-sm font-semibold text-white">Open related appointment</button>}
+            {selected.relatedAppointmentId && state.appointments.find((appointment) => appointment.id === selected.relatedAppointmentId) && <ul className="mt-3 space-y-2 rounded-xl bg-[#F6FAFA] p-3 text-sm text-[#365057]" aria-label="Requested appointment services">
+              {notificationServiceGroups(state.appointments.find((appointment) => appointment.id === selected.relatedAppointmentId)).map((group) => <li key={group.id}><p className="font-semibold">{group.label}</p><ul className="list-disc pl-5">{group.items.map((item) => <li key={item}>{item}</li>)}</ul></li>)}
+            </ul>}
+            {selected.relatedAppointmentId && (state.appointments.some((appointment) => appointment.id === selected.relatedAppointmentId)
+              ? <button type="button" onClick={() => followNotification(selected)} className="mt-5 rounded-xl bg-[#173E44] px-4 py-2.5 text-sm font-semibold text-white">Open related appointment</button>
+              : <p role="status" className="mt-5 rounded-xl bg-[#FFF4DF] px-4 py-3 text-sm text-[#8A5A0A]">{selected.relatedRecordDeleted === "pet"
+                ? "The pet profile was deleted by its owner. The pending or approved appointment was removed and its time slot released."
+                : "This related appointment is no longer available and may have been removed or cancelled."}</p>)}
           </section>
         </div>
       )}

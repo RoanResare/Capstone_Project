@@ -15,6 +15,63 @@ function localDateTime(value) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date).replace(" ", "T");
 }
 
+function PromoTimePicker({ value, onChange, disabled, inputClass, label, minTime = "" }) {
+  const buttonRef = useRef(null);
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState(null);
+  const [hour24 = "09", minute = "00"] = (value || "09:00").split(":");
+  const numericHour = Number(hour24);
+  const hour = String(numericHour % 12 || 12).padStart(2, "0");
+  const period = numericHour >= 12 ? "PM" : "AM";
+  const selected = `${hour}:${minute} ${period}`;
+  const isBeforeMin = (hourValue, minuteValue, periodValue) => {
+    if (!minTime) return false;
+    const hour12 = Number(hourValue) % 12;
+    const candidate = `${String(hour12 + (periodValue === "PM" ? 12 : 0)).padStart(2, "0")}:${minuteValue}`;
+    return candidate < minTime;
+  };
+  const choose = (nextHour, nextMinute, nextPeriod) => {
+    const hour12 = Number(nextHour) % 12;
+    const hourValue = String(hour12 + (nextPeriod === "PM" ? 12 : 0)).padStart(2, "0");
+    onChange(`${hourValue}:${nextMinute}`);
+  };
+  useEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      const rect = buttonRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = Math.min(300, window.innerWidth - 24);
+      const height = 226;
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
+      const top = window.innerHeight - rect.bottom < height + 12 && rect.top > height + 12
+        ? rect.top - height - 6 : Math.min(rect.bottom + 6, window.innerHeight - height - 12);
+      setPosition({ left, top, width });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); window.removeEventListener("scroll", place, true); };
+  }, [open]);
+  const selectClass = "w-full rounded-lg border border-[#D9E7E7] bg-white px-2 py-2 text-sm text-[#20343B]";
+  return <>
+    <button ref={buttonRef} type="button" disabled={disabled} aria-label={`${label}: ${selected}`} aria-expanded={open}
+      onClick={() => setOpen((current) => !current)} className={`flex w-full items-center justify-between ${inputClass} disabled:opacity-60`}>
+      <span>{selected}</span><span aria-hidden="true" className="text-xs text-[#607277]">▾</span>
+    </button>
+    {open && position && createPortal(<>
+      <button type="button" tabIndex={-1} aria-label="Close time picker" onClick={() => setOpen(false)} className="fixed inset-0 z-[80] cursor-default" />
+      <div role="group" aria-label={`${label} time picker`} className="fixed z-[81] rounded-xl border border-[#D9E7E7] bg-white p-3 shadow-xl" style={position}>
+        <div className="grid grid-cols-3 gap-2 text-xs font-semibold text-[#607277]">
+          <label>Hour<select aria-label="Hour" className={selectClass} value={hour} onChange={(event) => choose(event.target.value, minute, period)}>{Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, "0")).map((item) => <option key={item} disabled={["00", "15", "30", "45"].every((part) => isBeforeMin(item, part, period))}>{item}</option>)}</select></label>
+          <label>Minute<select aria-label="Minute" className={selectClass} value={minute} onChange={(event) => choose(hour, event.target.value, period)}>{["00", "15", "30", "45"].map((item) => <option key={item} disabled={isBeforeMin(hour, item, period)}>{item}</option>)}</select></label>
+          <label>AM/PM<select aria-label="AM/PM" className={selectClass} value={period} onChange={(event) => choose(hour, minute, event.target.value)}>{["AM", "PM"].map((item) => <option key={item} disabled={["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"].every((h) => ["00", "15", "30", "45"].every((m) => isBeforeMin(h, m, item)))}>{item}</option>)}</select></label>
+        </div>
+        <button type="button" onClick={() => setOpen(false)} className="mt-3 w-full rounded-lg bg-[#173E44] px-3 py-2 text-sm font-semibold text-white">Done</button>
+      </div>
+    </>, document.body)}
+  </>;
+}
+
 function PromoScheduleFields({ label, value, onChange, inputClass, min = "" }) {
   const [date = "", time = "09:00"] = value.split("T");
   return <fieldset className="min-w-0 rounded-xl border border-[#D9E7E7] bg-[#F8FCFC] p-3">
@@ -23,9 +80,7 @@ function PromoScheduleFields({ label, value, onChange, inputClass, min = "" }) {
       <label className="text-xs text-[#607277]">Date
         <input required type="date" min={min.slice(0, 10) || undefined} value={date} onChange={(event) => onChange(event.target.value ? `${event.target.value}T${time}` : "")} className={`mt-1 min-w-0 ${inputClass}`} />
       </label>
-      <label className="text-xs text-[#607277]">Time
-        <input required type="time" step="900" value={time} disabled={!date} min={date === min.slice(0, 10) ? min.slice(11, 16) : undefined} onChange={(event) => onChange(`${date}T${event.target.value}`)} className={`mt-1 ${inputClass}`} />
-      </label>
+      <div className="text-xs text-[#607277]"><span>Time</span><div className="mt-1"><PromoTimePicker label={label} value={time} disabled={!date} minTime={date === min.slice(0, 10) ? min.slice(11, 16) : ""} inputClass={inputClass} onChange={(nextTime) => onChange(`${date}T${nextTime}`)} /></div></div>
     </div>
   </fieldset>;
 }

@@ -1060,6 +1060,11 @@ async function deletePortalUser(uid) {
     ? await getUsernameOwner(existingUser.username)
     : null;
 
+  // Retain notification history while removing a deleted employee's cached
+  // display name from records that explicitly reference that account.
+  const actorNotifications = await db.collection("notifications").where("actorId", "==", normalizedUid).get();
+  const subjectNotifications = await db.collection("notifications").where("targetId", "==", normalizedUid).get();
+
   try {
     logPortalUserOperation("Supabase Auth delete started", { uid: normalizedUid });
     await deleteSupabaseUser(existingUser?.authUserId || normalizedUid);
@@ -1076,6 +1081,15 @@ async function deletePortalUser(uid) {
   }
 
   const batch = db.batch();
+  const redacted = new Set();
+  for (const notification of [...actorNotifications.docs, ...subjectNotifications.docs]) {
+    if (redacted.has(notification.id)) continue;
+    redacted.add(notification.id);
+    const patch = {};
+    if (notification.data()?.actorId === normalizedUid) patch.actorName = "Deleted user";
+    if (notification.data()?.targetId === normalizedUid && notification.data()?.targetType === "portal-account") patch.subjectName = "Deleted user";
+    if (Object.keys(patch).length) batch.set(notification.ref, patch, { merge: true });
+  }
   batch.delete(db.collection(USERS_COLLECTION).doc(normalizedUid));
 
   if (existingUser?.profileDocId && existingUser.profileDocId !== normalizedUid) {

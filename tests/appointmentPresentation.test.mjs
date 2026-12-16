@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { APPOINTMENT_STATUSES, filterAppointmentList, paginateAppointmentList, groupPendingAppointments, appointmentStatusLabel, appointmentStart, compareAppointmentSchedule, compareAppointmentCreatedNewest, getCustomerAppointmentStats, findNearestUpcomingAppointment, APPOINTMENT_COLORS } from "../src/app/utils/appointmentPresentation.js";
+import { APPOINTMENT_STATUSES, filterAppointmentList, paginateAppointmentList, groupPendingAppointments, appointmentStatusLabel, appointmentStart, compareAppointmentSchedule, compareAppointmentCreatedNewest, getCustomerAppointmentStats, findNearestUpcomingAppointment, APPOINTMENT_COLORS, formatAppointmentNotificationSummary } from "../src/app/utils/appointmentPresentation.js";
+
+test("appointment notification summary includes only pet and Philippine date/time", () => {
+  assert.equal(formatAppointmentNotificationSummary({ petName: "Milo", appointmentDate: "2026-11-29", appointmentTime: "09:00" }), "Milo | Nov 29, 2026 at 09:00 AM");
+  assert.equal(formatAppointmentNotificationSummary({ petName: "Milo", appointmentDate: "invalid", appointmentTime: "" }), "Milo | Date unavailable at Time unavailable");
+});
 
 test("customer pagination returns three appointments without losing the rest", () => {
   const records = Array.from({ length: 7 }, (_, index) => ({ id: String(index) }));

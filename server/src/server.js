@@ -6,6 +6,7 @@ const { startDisposableEmailUpdates } = require("./services/disposableEmailDomai
 const { startPendingRegistrationCleanup } = require("./services/pendingRegistrationCleanup.service");
 const { startAppointmentReminders } = require("./services/appointmentReminder.service");
 const { startAppointmentNoShowUpdates } = require("./services/appointmentNoShow.service");
+const { startKaponPromoExpiration } = require("./services/kaponPromoExpiration.service");
 
 logEnvLoadSummary();
 
@@ -23,6 +24,7 @@ startPendingRegistrationCleanup();
 startAppointmentReminders();
 require("./services/appointmentStatusEmail.service").startAppointmentStatusEmails();
 startAppointmentNoShowUpdates();
+startKaponPromoExpiration();
 
 app.listen(env.port, () => {
   console.info("[startup] Server ready.", {

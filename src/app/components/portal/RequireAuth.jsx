@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
+import { readRememberedPortalLogin } from "../../utils/portalRememberMe.js";
 import {
   createAccessDeniedState,
   isAllowedRole,
@@ -59,11 +60,23 @@ export function RequireAuth({ children, allowedRoles = [] }) {
     isAuthenticated,
     isLoading,
     isOnline,
+    signOut,
   } = useAuth();
   const location = useLocation();
   const normalizedAllowedRoles = Array.isArray(allowedRoles)
     ? allowedRoles.map((role) => normalizeRole(role)).filter(Boolean)
     : [];
+  const trustedUntil = ["admin", "staff"].includes(normalizeRole(currentUser?.role))
+    ? Number(readRememberedPortalLogin(normalizeRole(currentUser?.role)).credentials?.trustedUntil || 0)
+    : 0;
+  const trustedDeviceExpired = Boolean(trustedUntil && trustedUntil <= Date.now());
+  const expirySignOutStarted = useRef(0);
+
+  useEffect(() => {
+    if (!trustedDeviceExpired || expirySignOutStarted.current === trustedUntil) return;
+    expirySignOutStarted.current = trustedUntil;
+    void signOut();
+  }, [signOut, trustedDeviceExpired]);
 
   useEffect(() => {
     const handlePageShow = (event) => {
@@ -79,6 +92,8 @@ export function RequireAuth({ children, allowedRoles = [] }) {
   if (isLoading) {
     return <LoadingScreen />;
   }
+
+  if (trustedDeviceExpired) return <LoadingScreen />;
 
   if (!isAuthenticated && hasSupabaseSession && authHydrationError) {
     return <RecoveryScreen message={authHydrationError} isOnline={isOnline} />;

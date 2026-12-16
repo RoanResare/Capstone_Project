@@ -629,6 +629,7 @@ function normalizeNotification(notification) {
         ? current.actorName.trim()
         : "System",
     actorRole: normalizeRoleLabel(current.actorRole),
+    actorId: typeof current.actorId === "string" && current.actorId.trim() ? current.actorId.trim() : "",
     actionLabel:
       typeof current.actionLabel === "string" && current.actionLabel.trim()
         ? current.actionLabel.trim()
@@ -651,6 +652,10 @@ function normalizeNotification(notification) {
     relatedAppointmentId:
       typeof current.relatedAppointmentId === "string" && current.relatedAppointmentId.trim()
         ? current.relatedAppointmentId.trim()
+        : "",
+    relatedRecordDeleted:
+      typeof current.relatedRecordDeleted === "string" && current.relatedRecordDeleted.trim()
+        ? current.relatedRecordDeleted.trim()
         : "",
     appointmentDate:
       typeof current.appointmentDate === "string" && current.appointmentDate.trim()
@@ -730,18 +735,24 @@ function notificationSignature(notification) {
   ].join("|");
 }
 
+function isSeedNotification(notification) {
+  return ["user-admin-1", "user-staff-1", "customer-demo-1", "appt-1"].includes(notification?.targetId)
+    || String(notification?.email || "").endsWith("@furfection.local");
+}
+
 function mergeNotifications(existingNotifications, requiredNotifications) {
   const normalizedExisting = existingNotifications
     .filter((notification) => notification && typeof notification === "object")
     .map((notification) => normalizeNotification(notification));
+  const realExisting = normalizedExisting.filter((notification) => !isSeedNotification(notification));
   const existingSignatures = new Set(
-    normalizedExisting.map((notification) => notificationSignature(notification)),
+    realExisting.map((notification) => notificationSignature(notification)),
   );
   const missingNotifications = requiredNotifications
     .map((notification) => normalizeNotification(notification))
     .filter((notification) => !existingSignatures.has(notificationSignature(notification)));
 
-  return [...normalizedExisting, ...missingNotifications]
+  return [...realExisting, ...missingNotifications]
     .sort(
       (left, right) =>
         (parseDateValue(right.createdAt)?.getTime() || 0) -
@@ -893,73 +904,7 @@ function createSeedState() {
       createdAt: new Date().toISOString(),
     },
   ];
-  const notifications = [
-    createNotification({
-      title: "Admin account created",
-      message: "Andrea Santos can review bookings and manage the appointment queue.",
-      actorName: "Andrea Santos",
-      actorRole: "admin",
-      actionLabel: "Created account",
-      subjectName: "Andrea Santos",
-      subjectRole: "admin",
-      targetType: "portal-account",
-      targetId: "user-admin-1",
-      email: "admin@furfection.local",
-      phone: "+63 917 555 0101",
-      targetRoles: ["admin", "staff"],
-      level: "success",
-    }),
-    createNotification({
-      title: "Staff account created",
-      message: "Mika Reyes can now coordinate pending and confirmed appointments.",
-      actorName: "Mika Reyes",
-      actorRole: "staff",
-      actionLabel: "Created account",
-      subjectName: "Mika Reyes",
-      subjectRole: "staff",
-      targetType: "portal-account",
-      targetId: "user-staff-1",
-      email: "staff@furfection.local",
-      phone: "+63 917 555 0102",
-      targetRoles: ["admin", "staff"],
-      level: "success",
-    }),
-    createNotification({
-      title: "Customer account created",
-      message: "Janelle Ramos can now book appointments through the customer portal.",
-      actorName: "Janelle Ramos",
-      actorRole: "customer",
-      actionLabel: "Created account",
-      subjectName: "Janelle Ramos",
-      subjectRole: "customer",
-      targetType: "customer-account",
-      targetId: "customer-demo-1",
-      email: "petparent@furfection.local",
-      phone: "+63 917 555 0199",
-      targetRoles: ["admin", "staff"],
-      level: "success",
-    }),
-    createNotification({
-      title: "New appointment booking",
-      message: "Janelle Ramos submitted a Vaccination request for Tofu.",
-      actorName: "Janelle Ramos",
-      actorRole: "customer",
-      actionLabel: "Booked appointment",
-      subjectName: "Tofu",
-      subjectRole: "pet",
-      targetType: "appointment",
-      targetId: "appt-1",
-      relatedAppointmentId: "appt-1",
-      appointmentDate: firstSlot.date,
-      appointmentTime: firstSlot.time,
-      serviceName: "Vaccination",
-      petName: "Tofu",
-      email: "petparent@furfection.local",
-      phone: "+63 917 555 0199",
-      targetRoles: ["admin", "staff"],
-      level: "info",
-    }),
-  ];
+  const notifications = [];
   const petRecords = [
     {
       id: "pet-1",

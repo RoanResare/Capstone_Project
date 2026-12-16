@@ -88,7 +88,16 @@ async function deletePet(req, res) {
     if (user.role === "customer" && !ownsPet) throw new ApiError(403, "You can only delete your own pet profiles.");
     const appointments = await transaction.get(db.collection("appointments").where("petRecordId", "==", id));
     deletedAppointmentIds = appointments.docs.filter((entry) => RESERVED_STATUSES.includes(entry.data().status)).map((entry) => entry.id);
+    const relatedNotifications = [];
+    for (const appointmentId of deletedAppointmentIds) {
+      const notices = await transaction.get(db.collection("notifications").where("relatedAppointmentId", "==", appointmentId));
+      relatedNotifications.push(...notices.docs);
+    }
     for (const appointmentId of deletedAppointmentIds) transaction.delete(db.collection("appointments").doc(appointmentId));
+    for (const notice of relatedNotifications) transaction.set(notice.ref, {
+      relatedRecordDeleted: "pet",
+      message: "The pet profile was deleted by its owner. The pending or approved appointment was removed and its time slot released.",
+    }, { merge: true });
     transaction.set(db.collection("deletedPets").doc(id), { deletedAt: new Date().toISOString() });
     transaction.delete(petRef);
   });

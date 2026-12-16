@@ -63,6 +63,9 @@ function publicPayload(collection, data, identity) {
 }
 router.post("/read", asyncHandler(async (req, res) => {
   const { collection, id } = req.body || {};
+  if (collection === "lowCostKaponPromo" && (!id || id === "low-cost-kapon")) {
+    await require("../services/kaponPromoExpiration.service").deactivateExpiredKaponPromo();
+  }
   const ref = validateReference(collection, id);
   const snapshot = await ref.get();
   const data = snapshot.data();

@@ -93,3 +93,19 @@ test("employee username changes reject invalid characters and lengths", async ()
     assert.equal(fixture.authUpdates, 0, username);
   }
 });
+
+test("self-service profile updates change username and replace the username index", async () => {
+  const fixture = loadUserService({ username: "old_name", usernameOwners: { old_name: { uid: "employee" } } });
+  const saved = await fixture.service.updateOwnUser("employee", { username: "New.Name2" });
+  assert.equal(saved.username, "new.name2");
+  assert.ok(fixture.writes.some(write => write.operation === "set" && write.reference.collection === "usernames" && write.reference.id === "new.name2"));
+  assert.ok(fixture.writes.some(write => write.operation === "delete" && write.reference.collection === "usernames" && write.reference.id === "old_name"));
+  assert.equal(fixture.writes.find(write => write.reference.collection === "users").data.username, "new.name2");
+});
+
+test("self-service profile updates reject a username already owned by another account", async () => {
+  const fixture = loadUserService({ username: "old_name", usernameOwners: { taken_name: { uid: "another-user" } } });
+  await assert.rejects(fixture.service.updateOwnUser("employee", { username: "Taken_Name" }),
+    error => error.statusCode === 409 && /username is already in use/i.test(error.message));
+  assert.equal(fixture.authUpdates, 0);
+});

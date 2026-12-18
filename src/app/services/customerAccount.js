@@ -59,6 +59,7 @@ export async function updateCustomerProfile(currentUser, updates = {}) {
   try {
     const { data } = await apiClient.patch("/customer/profile", {
       fullName: updates.fullName || currentUser.fullName,
+      username: updates.username || currentUser.username,
       email: normalizeEmail(updates.email || currentUser.email),
       phone: updates.phone || currentUser.phone || "",
       currentPassword: updates.verificationPassword || "",

@@ -7,6 +7,7 @@ const { ApiError } = require("../src/utils/ApiError");
 
 function loadService(user) {
   const modules = {
+    "../../../shared/usernamePolicy.json": require("../../shared/usernamePolicy.json"),
     "../config/postgresDatabase": { db: { collection() { return { doc() { return { async get() { return { exists: Boolean(user), data: () => user }; } }; } }; } } },
     "./supabaseAuth.service": {},
     "../config/env": { env: { nodeEnv: "test", runtime: {} } },

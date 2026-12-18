@@ -109,3 +109,15 @@ test("self-service profile updates reject a username already owned by another ac
     error => error.statusCode === 409 && /username is already in use/i.test(error.message));
   assert.equal(fixture.authUpdates, 0);
 });
+
+test("self-service edits recognize a username index linked by the profile email and repair its owner ID", async () => {
+  const fixture = loadUserService({
+    username: "legacy name",
+    usernameOwners: { "legacy name": { uid: "auth-identity", email: "employee@example.com" } },
+  });
+  const saved = await fixture.service.updateOwnUser("employee", { fullName: "Updated Employee" });
+  assert.equal(saved.username, "legacy name");
+  const repairedIndex = fixture.writes.find(write => write.operation === "set" && write.reference.collection === "usernames");
+  assert.equal(repairedIndex.data.uid, "employee");
+  assert.equal(repairedIndex.data.email, "employee@example.com");
+});

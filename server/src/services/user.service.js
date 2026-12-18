@@ -220,6 +220,15 @@ async function assertUsernameAvailable(username, uid = "") {
   }
 }
 
+function usernameIndexBelongsToUser(record, user, uid) {
+  if (!record) return false;
+  const knownIds = new Set([uid, user?.uid, user?.authUserId].filter(Boolean).map(String));
+  if (record.uid && knownIds.has(String(record.uid))) return true;
+  const indexedEmail = typeof record.email === "string" ? record.email.trim().toLowerCase() : "";
+  const userEmail = typeof user?.email === "string" ? user.email.trim().toLowerCase() : "";
+  return Boolean(indexedEmail && userEmail && indexedEmail === userEmail);
+}
+
 async function getSupabaseUserByUid(uid) {
   try {
     return await getSupabaseUserById(uid);
@@ -966,7 +975,10 @@ async function updateOwnUser(uid, updates) {
     await assertEmailIsDeliverable(nextEmail);
   }
   if (usernameChanged || !existingUser.username) {
-    await assertUsernameAvailable(nextUsername, uid);
+    const owner = await getUsernameOwner(nextUsername);
+    if (owner && !usernameIndexBelongsToUser(owner, existingUser, uid)) {
+      throw new ApiError(409, "This username is already in use.");
+    }
   }
   const authId = existingUser.authUserId || uid;
   nextUser.authUserId = authId;
@@ -978,7 +990,7 @@ async function updateOwnUser(uid, updates) {
   await db.runTransaction(async (transaction) => {
     const usernameReference = db.collection(USERNAMES_COLLECTION).doc(normalizeUsername(nextUsername));
     const usernameSnapshot = await transaction.get(usernameReference);
-    if (usernameSnapshot.exists && usernameSnapshot.data()?.uid !== uid) {
+    if (usernameSnapshot.exists && !usernameIndexBelongsToUser(usernameSnapshot.data(), existingUser, uid)) {
       throw new ApiError(409, "This username is already in use.");
     }
     const oldUsername = normalizeUsername(existingUser.username);
@@ -1001,7 +1013,7 @@ async function updateOwnUser(uid, updates) {
       username: nextUsername,
       updatedAt: nextUser.updatedAt,
     }, { merge: true });
-    if (oldUsernameReference && oldUsernameSnapshot?.data()?.uid === uid) {
+    if (oldUsernameReference && usernameIndexBelongsToUser(oldUsernameSnapshot?.data(), existingUser, uid)) {
       transaction.delete(oldUsernameReference);
     }
   });

@@ -15,7 +15,7 @@ function localDateTime(value) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date).replace(" ", "T");
 }
 
-function PromoTimePicker({ value, onChange, disabled, inputClass, label, minTime = "" }) {
+function PromoTimePicker({ value, onChange, disabled, inputClass, label, minTime = "", portalContainer }) {
   const buttonRef = useRef(null);
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(null);
@@ -58,7 +58,7 @@ function PromoTimePicker({ value, onChange, disabled, inputClass, label, minTime
       onClick={() => setOpen((current) => !current)} className={`flex w-full items-center justify-between ${inputClass} disabled:opacity-60`}>
       <span>{selected}</span><span aria-hidden="true" className="text-xs text-[#607277]">▾</span>
     </button>
-    {open && position && createPortal(<>
+    {open && position && portalContainer && createPortal(<>
       <button type="button" tabIndex={-1} aria-label="Close time picker" onClick={() => setOpen(false)} className="fixed inset-0 z-[80] cursor-default" />
       <div role="group" aria-label={`${label} time picker`} className="fixed z-[81] rounded-xl border border-[#D9E7E7] bg-white p-3 shadow-xl" style={position}>
         <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2 text-xs font-semibold text-[#607277]">
@@ -68,11 +68,11 @@ function PromoTimePicker({ value, onChange, disabled, inputClass, label, minTime
         </div>
         <button type="button" onClick={() => setOpen(false)} className="mt-3 w-full rounded-lg bg-[#173E44] px-3 py-2 text-sm font-semibold text-white">Done</button>
       </div>
-    </>, document.body)}
+    </>, portalContainer)}
   </>;
 }
 
-function PromoScheduleFields({ label, value, onChange, inputClass, min = "" }) {
+function PromoScheduleFields({ label, value, onChange, inputClass, min = "", portalContainer }) {
   const [date = "", time = "09:00"] = value.split("T");
   return <fieldset className="min-w-0 rounded-xl border border-[#D9E7E7] bg-[#F8FCFC] p-3">
     <legend className="px-1 text-sm font-medium text-[#425A60]">{label}</legend>
@@ -80,13 +80,14 @@ function PromoScheduleFields({ label, value, onChange, inputClass, min = "" }) {
       <label className="text-xs text-[#607277]">Date
         <input required type="date" min={min.slice(0, 10) || undefined} value={date} onChange={(event) => onChange(event.target.value ? `${event.target.value}T${time}` : "")} className={`mt-1 min-w-0 ${inputClass}`} />
       </label>
-      <div className="text-xs text-[#607277]"><span>Time</span><div className="mt-1"><PromoTimePicker label={label} value={time} disabled={!date} minTime={date === min.slice(0, 10) ? min.slice(11, 16) : ""} inputClass={inputClass} onChange={(nextTime) => onChange(`${date}T${nextTime}`)} /></div></div>
+      <div className="text-xs text-[#607277]"><span>Time</span><div className="mt-1"><PromoTimePicker label={label} value={time} disabled={!date} minTime={date === min.slice(0, 10) ? min.slice(11, 16) : ""} inputClass={inputClass} portalContainer={portalContainer} onChange={(nextTime) => onChange(`${date}T${nextTime}`)} /></div></div>
     </div>
   </fieldset>;
 }
 
 function PromoFormDialog({ initialPromo, onClose, onSave }) {
   const dialogRef = useRef(null);
+  const [dialogElement, setDialogElement] = useState(null);
   const [form, setForm] = useState({
     title: initialPromo?.title || "Low-Cost Kapon",
     description: initialPromo?.description || "",
@@ -104,6 +105,7 @@ function PromoFormDialog({ initialPromo, onClose, onSave }) {
     const dialog = dialogRef.current;
     const previousOverflow = document.body.style.overflow;
     dialog.showModal();
+    setDialogElement(dialog);
     document.body.style.overflow = "hidden";
     return () => { dialog.close(); document.body.style.overflow = previousOverflow; };
   }, []);
@@ -176,8 +178,8 @@ function PromoFormDialog({ initialPromo, onClose, onSave }) {
             {textErrors.description && <span id="promo-description-error" role="alert" className="mt-1 block text-sm text-[#B23949]">{textErrors.description}</span>}
           </label>
           <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-            <PromoScheduleFields min={editing && form.startsAt === localDateTime(initialPromo?.startsAt) ? "" : localDateTime(trustedNow() + PROMO_NOTICE_MS)} label="Promotion Start" value={form.startsAt} onChange={(value) => { setForm((current) => ({ ...current, startsAt: value })); setError(""); }} inputClass={inputClass} />
-            <PromoScheduleFields min={form.startsAt ? localDateTime(Date.parse(`${form.startsAt}:00+08:00`) + 60000) : ""} label="Promotion End" value={form.endsAt} onChange={(value) => { setForm((current) => ({ ...current, endsAt: value })); setError(""); }} inputClass={inputClass} />
+            <PromoScheduleFields min={editing && form.startsAt === localDateTime(initialPromo?.startsAt) ? "" : localDateTime(trustedNow() + PROMO_NOTICE_MS)} label="Promotion Start" value={form.startsAt} onChange={(value) => { setForm((current) => ({ ...current, startsAt: value })); setError(""); }} inputClass={inputClass} portalContainer={dialogElement} />
+            <PromoScheduleFields min={form.startsAt ? localDateTime(Date.parse(`${form.startsAt}:00+08:00`) + 60000) : ""} label="Promotion End" value={form.endsAt} onChange={(value) => { setForm((current) => ({ ...current, endsAt: value })); setError(""); }} inputClass={inputClass} portalContainer={dialogElement} />
           </div>
           <p className="text-xs leading-5 text-[#607277]">Times use Philippine time (Asia/Manila). Start and end are required. Use 15-minute intervals; the end must be later than the start.</p>
         </fieldset>

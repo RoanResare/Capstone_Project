@@ -947,17 +947,26 @@ async function updateOwnUser(uid, updates) {
     typeof updates.email === "string" && updates.email.trim()
       ? updates.email.trim().toLowerCase()
       : existingUser.email;
+  const requestedUsername = typeof updates.username === "string" ? updates.username.trim() : "";
+  const usernameChanged = Boolean(requestedUsername) &&
+    normalizeUsername(requestedUsername) !== normalizeUsername(existingUser.username);
+  const nextUsername = usernameChanged
+    ? assertValidUsername(requestedUsername)
+    : existingUser.username || assertValidUsername(deriveUsernameFromEmail(nextEmail));
   const nextUser = {
     ...existingUser,
     fullName: typeof updates.fullName === "string" ? updates.fullName.trim() : existingUser.fullName,
     email: nextEmail,
-    username: existingUser.username || assertValidUsername(deriveUsernameFromEmail(nextEmail)),
+    username: nextUsername,
     phone: typeof updates.phone === "string" ? updates.phone.trim() : existingUser.phone,
     updatedAt: new Date().toISOString(),
   };
 
   if (nextEmail !== existingUser.email) {
     await assertEmailIsDeliverable(nextEmail);
+  }
+  if (usernameChanged || !existingUser.username) {
+    await assertUsernameAvailable(nextUsername, uid);
   }
   const authId = existingUser.authUserId || uid;
   nextUser.authUserId = authId;
@@ -966,19 +975,36 @@ async function updateOwnUser(uid, updates) {
     email_confirm: true,
     user_metadata: { full_name: nextUser.fullName },
   });
-  await db.collection(USERS_COLLECTION).doc(uid).set(
-    {
+  await db.runTransaction(async (transaction) => {
+    const usernameReference = db.collection(USERNAMES_COLLECTION).doc(normalizeUsername(nextUsername));
+    const usernameSnapshot = await transaction.get(usernameReference);
+    if (usernameSnapshot.exists && usernameSnapshot.data()?.uid !== uid) {
+      throw new ApiError(409, "This username is already in use.");
+    }
+    const oldUsername = normalizeUsername(existingUser.username);
+    const oldUsernameReference = oldUsername && oldUsername !== normalizeUsername(nextUsername)
+      ? db.collection(USERNAMES_COLLECTION).doc(oldUsername)
+      : null;
+    const oldUsernameSnapshot = oldUsernameReference ? await transaction.get(oldUsernameReference) : null;
+    transaction.set(db.collection(USERS_COLLECTION).doc(uid), {
       uid,
       authUserId: authId,
       fullName: nextUser.fullName,
       email: nextUser.email,
-      username: nextUser.username,
+      username: nextUsername,
       phone: nextUser.phone,
       updatedAt: nextUser.updatedAt,
-    },
-    { merge: true },
-  );
-  await writeUsernameIndex(nextUser);
+    }, { merge: true });
+    transaction.set(usernameReference, {
+      uid,
+      email: nextEmail,
+      username: nextUsername,
+      updatedAt: nextUser.updatedAt,
+    }, { merge: true });
+    if (oldUsernameReference && oldUsernameSnapshot?.data()?.uid === uid) {
+      transaction.delete(oldUsernameReference);
+    }
+  });
 
   return normalizeUserPayload(nextUser);
 }

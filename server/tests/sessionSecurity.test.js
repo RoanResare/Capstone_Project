@@ -699,6 +699,7 @@ test("new customer bookings create one persistent appointment notification for A
   assert.equal(savedAppointment.lifecycleEvents[0].actorRole, "customer");
   const notifications = fixture.writes.filter(write => write.title === "New appointment booking");
   assert.equal(notifications.length, 1);
+  assert.equal(fixture.writes.some(write => write.title === "Appointment submitted"), false);
   const notification = notifications[0];
   assert.equal(notification.id, "appointment-booking-created");
   assert.equal(Array.from(notification.targetRoles).join(","), "admin,staff");
@@ -706,7 +707,7 @@ test("new customer bookings create one persistent appointment notification for A
   assert.equal(notification.actorName, "Customer Test");
   assert.equal(notification.appointmentDate, "2030-01-05");
   assert.equal(notification.appointmentTime, "09:00");
-  assert.match(notification.message, /Customer Test.*Vaccination.*2030-01-05.*09:00/);
+  assert.match(notification.message, /Customer Test.*Milo.*2030-01-05.*09:00/);
   assert.equal(Object.hasOwn(notification, "email"), false);
   assert.equal(Object.hasOwn(notification, "phone"), false);
 });
@@ -728,7 +729,7 @@ test("admin and staff can confirm appointments without assignment and keep histo
     for (const status of ["Confirmed", "Accepted"]) {
       const fixture = appointmentFixture({ existing: { status: "Pending" } });
       await fixture.save({ status }, role);
-      assert.equal(fixture.writes.length, 2);
+      assert.equal(fixture.writes.length, 3);
       assert.equal(fixture.writes.filter(write => write.notificationType === "appointment-status-email").length, 1);
       assert.equal(fixture.writes.find(write => write.notificationType === "appointment-status-email").status, "Approved");
       const savedAppointment = fixture.writes.find(write => !write.notificationType);
@@ -754,7 +755,7 @@ test("disabled slots reject new bookings and rescheduling; reopened slots accept
   }
   const reopened = appointmentFixture({ slot: { isOpen: true, disabled: false, status: "Open", capacity: 3 } });
   await reopened.save({ slotId: "reopened" });
-  assert.equal(reopened.writes.length, 4);
+  assert.equal(reopened.writes.length, 3);
 });
 
 test("stored slot capacity overrides customer input and customers cannot approve or reopen appointments", async () => {
@@ -766,7 +767,7 @@ test("stored slot capacity overrides customer input and customers cannot approve
   const confirmed = appointmentFixture({ existing: { customerId: "user", status: "Confirmed", assignedStaff: "Staff" } });
   await assert.rejects(confirmed.save({ status: "Pending" }), { statusCode: 403 });
   await confirmed.save({ status: "Cancelled" });
-  assert.equal(confirmed.writes.length, 2);
+  assert.equal(confirmed.writes.length, 3);
 });
 
 test("Pending appointments reserve slot capacity and cancellations free the slot", async () => {
@@ -776,7 +777,7 @@ test("Pending appointments reserve slot capacity and cancellations free the slot
 
   const released = appointmentFixture({ slot: { isOpen: true, capacity: 1 } });
   await released.save({ slotId: "slot" });
-  assert.equal(released.writes.length, 4);
+  assert.equal(released.writes.length, 3);
   assert.equal(released.writes[0].reservationVersion, 1);
 
   const cancelled = appointmentFixture({ slot: { isOpen: true, capacity: 1 }, existing: { status: "Cancelled" }, active: [{ status: "Pending", slotId: "slot", scheduleDate: "2030-01-05", scheduleTime: "09:00" }] });

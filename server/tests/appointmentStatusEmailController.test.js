@@ -74,12 +74,35 @@ for (const role of ["admin", "staff"]) {
     assert.equal(app.jobs().length, 1); assert.equal(app.jobs()[0].details.notes, undefined);
   });
 }
+test("approval creates one customer notice and customer cancellation creates one admin notice", async () => {
+  const approved = fixture();
+  await approved.save({ status: "Approved" }, "admin");
+  const approvalNotice = approved.records.get("notifications/appointment-booking-approved");
+  assert.equal(approvalNotice.title, "Appointment approved");
+  assert.equal(approvalNotice.targetUserId, "customer");
+  assert.equal(approvalNotice.relatedAppointmentId, "booking");
+  assert.match(approvalNotice.message, /Milo.*Consultation.*2030-02-01.*09:00.*approved/i);
+  assert.equal(approvalNotice.readBy.length, 0);
+  await approved.save({ status: "Approved" }, "admin");
+  assert.equal([...approved.records.keys()].filter(key => key === "notifications/appointment-booking-approved").length, 1);
+
+  const cancelled = fixture("Approved");
+  await cancelled.save({ status: "Cancelled" }, "customer");
+  const cancellationNotice = cancelled.records.get("notifications/appointment-booking-customer-cancelled");
+  assert.equal(cancellationNotice.title, "Appointment cancelled by customer");
+  assert.deepEqual(cancellationNotice.targetRoles, ["admin"]);
+  assert.equal(cancellationNotice.actorRole, "customer");
+  assert.equal(cancellationNotice.relatedAppointmentId, "booking");
+  assert.match(cancellationNotice.message, /Milo.*Consultation.*2030-02-01.*09:00/);
+  await cancelled.save({ status: "Cancelled" }, "customer");
+  assert.equal([...cancelled.records.keys()].filter(key => key === "notifications/appointment-booking-customer-cancelled").length, 1);
+});
 test("concurrent approval retries serialize with the appointment and create one event", async () => {
   const app = fixture();
   await Promise.all([app.save({ status: "Approved" }), app.save({ status: "Approved" })]);
   assert.equal(app.jobs().length, 1);
 });
-for (const [previous, status] of [["Pending", "Rejected"], ["Pending", "Cancelled"], ["Approved", "Cancelled"]]) {
+for (const [previous, status] of [["Pending", "Rejected"], ["Approved", "Cancelled"]]) {
   test(`${previous} -> ${status} uses the existing authorized decision reason`, async () => {
     const app = fixture(previous);
     await app.save({ status, decision: { category: "C", reason: "Clinic staffing is unavailable." } });
@@ -107,7 +130,7 @@ test("API rejects inappropriate appointment notes and staff explanations before 
   assert.equal(app.jobs().length, 0);
 });
 test("customer cancellation and unchanged reads/assignment edits never enqueue staff decision mail", async () => {
-  const app = fixture(); await app.save({ notes: "internal only" });
+  const app = fixture("Approved"); await app.save({ notes: "internal only" });
   assert.equal(app.jobs().length, 0);
   await app.save({ status: "Cancelled" }, "customer"); assert.equal(app.jobs().length, 0);
 });

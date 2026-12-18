@@ -40,7 +40,7 @@ function PromoTimePicker({ value, onChange, disabled, inputClass, label, minTime
     const place = () => {
       const rect = buttonRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const width = Math.min(300, window.innerWidth - 24);
+      const width = Math.max(0, Math.min(300, window.innerWidth - 24));
       const height = 226;
       const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12));
       const top = window.innerHeight - rect.bottom < height + 12 && rect.top > height + 12
@@ -61,10 +61,10 @@ function PromoTimePicker({ value, onChange, disabled, inputClass, label, minTime
     {open && position && createPortal(<>
       <button type="button" tabIndex={-1} aria-label="Close time picker" onClick={() => setOpen(false)} className="fixed inset-0 z-[80] cursor-default" />
       <div role="group" aria-label={`${label} time picker`} className="fixed z-[81] rounded-xl border border-[#D9E7E7] bg-white p-3 shadow-xl" style={position}>
-        <div className="grid grid-cols-3 gap-2 text-xs font-semibold text-[#607277]">
-          <label>Hour<select aria-label="Hour" className={selectClass} value={hour} onChange={(event) => choose(event.target.value, minute, period)}>{Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, "0")).map((item) => <option key={item} disabled={["00", "15", "30", "45"].every((part) => isBeforeMin(item, part, period))}>{item}</option>)}</select></label>
-          <label>Minute<select aria-label="Minute" className={selectClass} value={minute} onChange={(event) => choose(hour, event.target.value, period)}>{["00", "15", "30", "45"].map((item) => <option key={item} disabled={isBeforeMin(hour, item, period)}>{item}</option>)}</select></label>
-          <label>AM/PM<select aria-label="AM/PM" className={selectClass} value={period} onChange={(event) => choose(hour, minute, event.target.value)}>{["AM", "PM"].map((item) => <option key={item} disabled={["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"].every((h) => ["00", "15", "30", "45"].every((m) => isBeforeMin(h, m, item)))}>{item}</option>)}</select></label>
+        <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2 text-xs font-semibold text-[#607277]">
+          <label className="min-w-0">Hour<select aria-label="Hour" className={`${selectClass} min-w-0`} value={hour} onChange={(event) => choose(event.target.value, minute, period)}>{Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, "0")).map((item) => <option key={item} disabled={["00", "15", "30", "45"].every((part) => isBeforeMin(item, part, period))}>{item}</option>)}</select></label>
+          <label className="min-w-0">Minute<select aria-label="Minute" className={`${selectClass} min-w-0`} value={minute} onChange={(event) => choose(hour, event.target.value, period)}>{["00", "15", "30", "45"].map((item) => <option key={item} disabled={isBeforeMin(hour, item, period)}>{item}</option>)}</select></label>
+          <label className="min-w-0">AM/PM<select aria-label="AM/PM" className={`${selectClass} min-w-0`} value={period} onChange={(event) => choose(hour, minute, event.target.value)}>{["AM", "PM"].map((item) => <option key={item} disabled={["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"].every((h) => ["00", "15", "30", "45"].every((m) => isBeforeMin(h, m, item)))}>{item}</option>)}</select></label>
         </div>
         <button type="button" onClick={() => setOpen(false)} className="mt-3 w-full rounded-lg bg-[#173E44] px-3 py-2 text-sm font-semibold text-white">Done</button>
       </div>
@@ -153,14 +153,14 @@ function PromoFormDialog({ initialPromo, onClose, onSave }) {
   return createPortal(
     <dialog ref={dialogRef} aria-labelledby="kapon-promo-title"
       onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}
-      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl overflow-y-auto rounded-lg border border-[#D9E7E7] bg-white p-5 shadow-xl backdrop:bg-black/40 sm:p-5">
+      className="box-border fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl min-w-0 overflow-x-hidden overflow-y-auto rounded-lg border border-[#D9E7E7] bg-white p-5 shadow-xl backdrop:bg-black/40 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <h2 id="kapon-promo-title" className="text-xl font-semibold text-[#20343B]">{editing ? "Edit Promo" : "Schedule Low-Cost Kapon"}</h2>
         <button type="button" onClick={onClose} disabled={saving} aria-label="Close promotion form" title="Close" className="p-1 text-[#607277] disabled:opacity-50"><X size={20} /></button>
       </div>
       <p className="mt-3 text-sm text-[#607277]">Choose when the promotion will start and end. Schedule it at least 24 hours in advance so customers have time to prepare.</p>
       <form noValidate onSubmit={submit} className="mt-5 space-y-4">
-        <fieldset disabled={saving} className="space-y-4">
+        <fieldset disabled={saving} className="min-w-0 space-y-4">
           <label className="block text-sm font-medium text-[#425A60]">
             Google Form Registration Link <span className="text-[#B23949]">*</span>
             <input autoFocus required type="url" value={form.formLink} onChange={updateField("formLink")} maxLength={2048} placeholder="https://forms.gle/..." className={`mt-2 ${inputClass}`} />
@@ -175,7 +175,7 @@ function PromoFormDialog({ initialPromo, onClose, onSave }) {
             <textarea value={form.description} aria-invalid={Boolean(textErrors.description)} aria-describedby={textErrors.description ? "promo-description-error" : undefined} onChange={updateField("description")} maxLength={1000} rows={3} className={`mt-2 resize-y ${inputClass}`} />
             {textErrors.description && <span id="promo-description-error" role="alert" className="mt-1 block text-sm text-[#B23949]">{textErrors.description}</span>}
           </label>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             <PromoScheduleFields min={editing && form.startsAt === localDateTime(initialPromo?.startsAt) ? "" : localDateTime(trustedNow() + PROMO_NOTICE_MS)} label="Promotion Start" value={form.startsAt} onChange={(value) => { setForm((current) => ({ ...current, startsAt: value })); setError(""); }} inputClass={inputClass} />
             <PromoScheduleFields min={form.startsAt ? localDateTime(Date.parse(`${form.startsAt}:00+08:00`) + 60000) : ""} label="Promotion End" value={form.endsAt} onChange={(value) => { setForm((current) => ({ ...current, endsAt: value })); setError(""); }} inputClass={inputClass} />
           </div>

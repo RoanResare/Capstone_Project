@@ -152,6 +152,12 @@ async function saveAppointment(req, res) {
     const decisionChanged = JSON.stringify(appointment.decision) !== JSON.stringify(previous.decision);
     const staffDecision = ["admin","staff"].includes(user.role) && ["Rejected", "Cancelled"].includes(nextStatus) && (nextStatus !== previous.status || decisionChanged);
     const staffCancellation = ["admin","staff"].includes(user.role) && nextStatus === "Cancelled" && nextStatus !== previous.status;
+    const customerCancellation = user.role === "customer" && existing.exists &&
+      normalizeAppointmentStatus(nextStatus) === "Cancelled" &&
+      normalizeAppointmentStatus(previous.status) !== "Cancelled";
+    const approval = ["admin", "staff"].includes(user.role) && existing.exists &&
+      normalizeAppointmentStatus(nextStatus) === "Approved" &&
+      normalizeAppointmentStatus(previous.status) !== "Approved";
     if (user.role === "customer" && (decisionChanged || appointment.rejectionReason !== previous.rejectionReason || appointment.cancellationReason !== previous.cancellationReason)) throw new ApiError(403,"Only clinic staff can set a rejection or cancellation reason.");
     if (!["Rejected", "Cancelled"].includes(nextStatus) && decisionChanged) throw new ApiError(400,"Decision reasons can only be set when rejecting or cancelling an appointment.");
     if (staffDecision) {
@@ -410,27 +416,42 @@ async function saveAppointment(req, res) {
         readBy: [],
         createdAt: new Date().toISOString(),
       });
-      const customerNotificationId = `appointment-${id}-customer-created`;
-      transaction.set(db.collection("notifications").doc(customerNotificationId), {
-        id: customerNotificationId,
-        title: "Appointment submitted",
-        message: `Your appointment request for ${savedAppointment.petName || "your pet"} on ${appointmentDate} at ${appointmentTime} was submitted successfully.`,
-        targetRoles: ["customer"],
-        targetUserId: user.uid,
-        targetType: "appointment",
-        targetId: id,
-        relatedAppointmentId: id,
-        actorName: customerName,
-        actorId: user.uid,
-        actorRole: "customer",
-        actionLabel: "Submitted appointment",
-        serviceName,
-        petName: savedAppointment.petName || "",
-        appointmentDate: savedAppointment.scheduleDate || "",
-        appointmentTime: savedAppointment.scheduleTime || "",
-        level: "success",
-        readBy: [],
-        createdAt: new Date().toISOString(),
+    }
+    if (approval) {
+      const notificationId = `appointment-${id}-approved`;
+      const customerName = savedAppointment.customerName || savedAppointment.ownerName || "Your";
+      const serviceName = savedAppointment.service || savedAppointment.serviceIds?.join(", ") || savedAppointment.serviceId || "appointment";
+      const appointmentDate = savedAppointment.scheduleDate || "the scheduled date";
+      const appointmentTime = savedAppointment.scheduleTime || "the scheduled time";
+      transaction.set(db.collection("notifications").doc(notificationId), {
+        id: notificationId,
+        title: "Appointment approved",
+        message: `${savedAppointment.petName || "Your pet"}'s ${serviceName} appointment on ${appointmentDate} at ${appointmentTime} was approved.`,
+        targetRoles: ["customer"], targetUserId: savedAppointment.customerId,
+        targetType: "appointment", targetId: id, relatedAppointmentId: id,
+        actorName: appointmentActorFullName(user), actorId: user.uid, actorRole: user.role,
+        actionLabel: "Approved appointment", subjectName: customerName,
+        serviceName, petName: savedAppointment.petName || "",
+        appointmentDate: savedAppointment.scheduleDate || "", appointmentTime: savedAppointment.scheduleTime || "",
+        level: "success", readBy: [], createdAt: new Date().toISOString(),
+      });
+    }
+    if (customerCancellation) {
+      const notificationId = `appointment-${id}-customer-cancelled`;
+      const customerName = savedAppointment.customerName || savedAppointment.ownerName || "A customer";
+      const serviceName = savedAppointment.service || savedAppointment.serviceIds?.join(", ") || savedAppointment.serviceId || "an appointment";
+      const appointmentDate = savedAppointment.scheduleDate || "the scheduled date";
+      const appointmentTime = savedAppointment.scheduleTime || "the scheduled time";
+      transaction.set(db.collection("notifications").doc(notificationId), {
+        id: notificationId,
+        title: "Appointment cancelled by customer",
+        message: `${customerName} cancelled ${savedAppointment.petName || "their pet"}'s ${serviceName} appointment on ${appointmentDate} at ${appointmentTime}.`,
+        targetRoles: ["admin"], targetType: "appointment", targetId: id, relatedAppointmentId: id,
+        actorName: customerName, actorId: user.uid, actorRole: user.role,
+        actionLabel: "Cancelled appointment", subjectName: customerName,
+        serviceName, petName: savedAppointment.petName || "",
+        appointmentDate: savedAppointment.scheduleDate || "", appointmentTime: savedAppointment.scheduleTime || "",
+        level: "info", readBy: [], createdAt: new Date().toISOString(),
       });
     }
     if(staffDecision || staffCancellation){

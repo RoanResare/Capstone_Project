@@ -859,7 +859,10 @@ export function CustomerProfile() {
                   Customer Dashboard
                 </p>
                 <h1 className="mt-1 truncate text-2xl font-semibold md:text-[28px]">
-                  Hi, {(profileForm.fullName || customer?.fullName || customer?.name || profileForm.username || "Customer").trim().split(/\s+/)[0]}!
+                  {(() => {
+                    const savedName = (customer?.fullName || customer?.name || profileForm.fullName || "").trim();
+                    return savedName ? `Hi, ${savedName}!` : "Hi there!";
+                  })()}
                 </h1>
                 <p className="mt-1 text-sm text-white/80">Welcome back! Here's an overview of your appointments.</p>
                 <p className="mt-1 truncate text-xs text-white/65">{profileForm.email}</p>

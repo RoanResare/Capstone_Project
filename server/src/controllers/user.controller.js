@@ -86,7 +86,6 @@ async function confirmAccountHolderPassword(req) {
 async function createUser(req, res) {
   assertAuthSetupReady();
   const fullName = typeof req.body?.fullName === "string" ? req.body.fullName.trim() : "";
-  const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
   const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
   const password = typeof req.body?.password === "string" ? req.body.password.trim() : "";
   const phone = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
@@ -204,6 +203,7 @@ async function removeUser(req, res) {
 async function updateMyProfile(req, res) {
   assertAuthSetupReady();
   const fullName = typeof req.body?.fullName === "string" ? req.body.fullName.trim() : "";
+  const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
   const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
   const phone = typeof req.body?.phone === "string" ? req.body.phone.trim() : "";
   const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";

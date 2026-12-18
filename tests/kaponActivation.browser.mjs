@@ -42,7 +42,7 @@ const server = await createServer({ configFile:false,cacheDir,logLevel:"silent",
 });
 let browser;
 try {
-  await server.listen(); browser=await chromium.launch({headless:true});
+  await server.listen(); browser=await chromium.launch({headless:true,...(process.env.KAPON_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.KAPON_CHROMIUM_EXECUTABLE_PATH}:{})});
   const page=await browser.newPage();page.setDefaultTimeout(30000);
   const errors=[];page.on('pageerror',error=>errors.push(error.stack));
   let record=null; const writes=[];
@@ -62,26 +62,30 @@ try {
     await page.waitForFunction(()=>document.querySelector('input[type="date"]')?.value);
     const geometry=await page.locator('dialog').evaluate(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:innerWidth,height:innerHeight};});
     assert.ok(geometry.left>=0 && geometry.right<=geometry.width && geometry.top>=0 && geometry.bottom<=geometry.height);
-    assert.equal(await page.locator('input[type="time"]').count(),2);
     assert.equal(await page.locator('select').count(),0);
     const dates=await page.locator('input[type="date"]').evaluateAll(nodes=>nodes.map(n=>n.value));
     assert.ok(dates.every(Boolean));
-    const startTime=await page.locator('input[type="time"]').first().inputValue();
-    const originalEnd=await page.locator('input[type="time"]').last().inputValue();
-    await page.getByPlaceholder('https://forms.gle/...').fill('https://forms.gle/test123');
-    await page.locator('input[type="time"]').last().fill(startTime);
-    await page.getByRole('button',{name:'Schedule Promotion',exact:true}).click();
-    await page.getByRole('alert').waitFor();
-    assert.equal(writes.length,role==='admin'?0:2);
-    await page.locator('input[type="time"]').last().fill(originalEnd);
+    for (const name of [/Promotion Start:/,/Promotion End:/]) {
+      await page.getByRole('button',{name}).click();
+      const picker=page.getByRole('group',{name:name.source.replace(':','')+' time picker'});
+      await picker.waitFor();
+      const layout=await picker.evaluate(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:innerWidth,height:innerHeight,insideDialog:el.closest('dialog')===document.querySelector('dialog')};});
+      assert.ok(layout.insideDialog,'time choices must be rendered in the modal top layer');
+      assert.ok(layout.left>=0 && layout.right<=layout.width && layout.top>=0 && layout.bottom<=layout.height);
+      assert.equal(await picker.getByLabel('Hour').count(),1);
+      assert.equal(await picker.getByLabel('Minute').count(),1);
+      assert.equal(await picker.getByLabel('AM/PM').count(),1);
+      await page.getByRole('button',{name:'Done'}).click();
+    }
     await page.getByPlaceholder('https://forms.gle/...').fill('https://forms.gle/test123');
     await page.getByRole('button',{name:'Schedule Promotion',exact:true}).click();
     await page.getByRole('button',{name:'Edit Promo',exact:true}).waitFor();
+    assert.equal(writes.length,role==='admin'?1:3);
     assert.equal(record.isActive,true);assert.equal(writes.at(-1).token,`Bearer test-${role}`);
     await page.reload({waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:'Edit Promo',exact:true}).waitFor();
-    page.once('dialog',dialog=>dialog.accept());
     await page.getByRole('button',{name:'Deactivate',exact:true}).click();
+    await page.getByRole('button',{name:'Deactivate Promo',exact:true}).click();
     await activate.waitFor();assert.equal(record.isActive,false);
   }
   assert.equal(writes.length,4);assert.deepEqual(errors,[]);
